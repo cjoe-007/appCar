@@ -1,0 +1,10 @@
+.aider*
+
+# Entorno
+.env
+*.db
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
