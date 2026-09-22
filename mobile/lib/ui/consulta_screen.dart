@@ -3,8 +3,9 @@ import 'package:flutter/services.dart';
 
 import '../data/api.dart';
 import '../data/repositorio.dart';
-import '../models/plan.dart';
+import 'busqueda_ia.dart';
 import 'campo_sugerido.dart';
+import 'elegir_version.dart';
 import 'resultado_screen.dart';
 
 class ConsultaScreen extends StatefulWidget {
@@ -74,14 +75,17 @@ class _ConsultaScreenState extends State<ConsultaScreen> {
     FocusScope.of(context).unfocus();
     setState(() => _ocupado = true);
     try {
-      final r = await widget.repo.buscar(_marca.text, _modelo.text, int.parse(_anio.text));
+      final anio = int.parse(_anio.text);
+      final r = await widget.repo.buscar(_marca.text, _modelo.text, anio);
       if (!mounted) return;
-      if (r.planes.isEmpty) {
-        _avisar('Todavía no tenemos el plan de mantenimiento de este vehículo.');
-        return;
+      var planes = r.planes;
+      if (planes.isEmpty) {
+        planes = await buscarConIA(context, widget.repo, _marca.text, _modelo.text, anio);
+        if (planes.isEmpty || !mounted) return;
       }
       if (r.origen == Origen.servidor) await _cargarMarcas();
-      final plan = r.planes.length == 1 ? r.planes.first : await _elegirVersion(r.planes);
+      if (!mounted) return;
+      final plan = await elegirVersion(context, planes);
       if (plan == null || !mounted) return;
       Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => ResultadoScreen(
@@ -97,25 +101,6 @@ class _ConsultaScreenState extends State<ConsultaScreen> {
       if (mounted) setState(() => _ocupado = false);
     }
   }
-
-  Future<Plan?> _elegirVersion(List<Plan> planes) => showModalBottomSheet<Plan>(
-        context: context,
-        builder: (context) => SafeArea(
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              const ListTile(title: Text('¿Cuál es tu versión?', style: TextStyle(fontWeight: FontWeight.bold))),
-              for (final p in planes)
-                ListTile(
-                  leading: const Icon(Icons.directions_car),
-                  title: Text(p.motor),
-                  subtitle: Text(p.descripcionVersion),
-                  onTap: () => Navigator.pop(context, p),
-                ),
-            ],
-          ),
-        ),
-      );
 
   String? _requerido(String? v) => (v == null || v.trim().isEmpty) ? 'Campo obligatorio' : null;
 

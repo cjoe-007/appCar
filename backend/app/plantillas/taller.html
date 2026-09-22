@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block titulo %}{{ t.nombre or "Nuevo taller" }}{% endblock %}
+{% block contenido %}
+<h1>{{ t.nombre or "Nuevo taller aliado" }}</h1>
+{% for e in errores %}<div class="aviso error">{{ e }}</div>{% endfor %}
+<form class="tarjeta" method="post" action="/admin/talleres/{{ t.id or 'nuevo' }}">
+  <label>Nombre<input name="nombre" value="{{ t.nombre or '' }}" required maxlength="120"></label>
+  <div class="fila">
+    <label style="flex:1 1 160px">Latitud<input name="lat" value="{{ t.lat if t.lat is not none else '' }}" placeholder="-0.1807" required></label>
+    <label style="flex:1 1 160px">Longitud<input name="lon" value="{{ t.lon if t.lon is not none else '' }}" placeholder="-78.4678" required></label>
+  </div>
+  <p class="suave">Tip: en Google Maps, clic derecho sobre el taller → copiar las coordenadas.</p>
+  <label>Dirección<input name="direccion" value="{{ t.direccion or '' }}" maxlength="200"></label>
+  <div class="fila">
+    <label style="flex:1 1 160px">Teléfono<input name="telefono" value="{{ t.telefono or '' }}" maxlength="40"></label>
+    <label style="flex:2 1 240px">Horario<input name="horario" value="{{ t.horario or '' }}" placeholder="Lun-Vie 8:00-18:00; Sáb 8:00-13:00" maxlength="200"></label>
+  </div>
+  <label>Sitio web<input name="sitio_web" value="{{ t.sitio_web or '' }}" placeholder="https://" maxlength="300"></label>
+  <label>Servicios (separados por comas)<input name="servicios" value="{{ (t.servicios or [])|join(', ') }}" placeholder="Cambio de aceite, Frenos, Alineación"></label>
+  <label>Notas para el usuario<textarea name="notas" rows="2" placeholder="Ej.: 10 % de descuento mostrando la app">{{ t.notas or '' }}</textarea></label>
+  <label style="display:flex;gap:8px;align-items:center;color:inherit">
+    <input type="checkbox" name="activo" style="width:auto" {{ "checked" if t.activo }}> Activo (visible en la app)
+  </label>
+  <button>Guardar</button>
+</form>
+{% endblock %}

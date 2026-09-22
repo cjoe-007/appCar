@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block titulo %}Planes{% endblock %}
+{% block contenido %}
+<h1>Planes</h1>
+<form class="tarjeta fila" method="get" action="/admin/planes">
+  <label style="flex:2 1 200px">Buscar marca o modelo<input name="q" value="{{ q }}"></label>
+  <label style="flex:1 1 150px">Estado
+    <select name="estado">
+      <option value="">Todos</option>
+      {% for e in estados %}<option value="{{ e }}" {{ "selected" if e == estado }}>{{ e }}</option>{% endfor %}
+    </select>
+  </label>
+  <div style="align-self:end;margin-bottom:8px"><button>Filtrar</button></div>
+</form>
+<div class="tabla-wrap"><table>
+  <tr><th>Vehículo</th><th>Versión</th><th>Estado</th><th>Ítems</th><th>Confianza</th><th>Versión datos</th></tr>
+  {% for p in planes %}
+  <tr>
+    <td><a href="/admin/planes/{{ p.codigo }}">{{ p.marca }} {{ p.modelo }}</a></td>
+    <td>{{ p.motor }} {{ p.transmision or "" }} · {{ p.anio_desde }}–{{ p.anio_hasta }}</td>
+    <td><span class="chip {{ p.estado }}">{{ p.estado }}</span></td>
+    <td>{{ p.items|length }}</td>
+    <td>{{ "%.0f"|format(p.confianza * 100) }} %</td>
+    <td class="suave">{{ p.version_datos }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="6" class="suave">Sin resultados.</td></tr>
+  {% endfor %}
+</table></div>
+{% endblock %}

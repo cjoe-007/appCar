@@ -10,15 +10,51 @@ class BaseLocal {
 
   BaseLocal._(this._db);
 
+  /// Acceso compartido para [DatosUsuario], que guarda sus tablas en la misma BD.
+  Database get db => _db;
+
   static Future<BaseLocal> abrir(DatabaseFactory factory, String ruta) async {
     final db = await factory.openDatabase(
       ruta,
-      options: OpenDatabaseOptions(version: 1, onCreate: _crear),
+      options: OpenDatabaseOptions(
+        version: 3,
+        onCreate: (db, version) async {
+          await _crearV1(db);
+          await _crearV2(db);
+          await _crearV3(db);
+        },
+        onUpgrade: (db, anterior, nueva) async {
+          if (anterior < 2) await _crearV2(db);
+          if (anterior < 3) await _crearV3(db);
+        },
+      ),
     );
     return BaseLocal._(db);
   }
 
-  static Future<void> _crear(Database db, int version) async {
+  /// v2: datos del usuario. Cada registro se guarda como JSON (formato del servidor) más las columnas
+  /// que se usan para filtrar y sincronizar. `pendiente` = cambiado localmente y aún no enviado.
+  static Future<void> _crearV2(Database db) async {
+    final batch = db.batch();
+    for (final tabla in ['vehiculos', 'lecturas_km', 'mantenimientos']) {
+      batch.execute('''
+        CREATE TABLE $tabla (
+          id TEXT PRIMARY KEY, vehiculo_id TEXT, datos TEXT NOT NULL,
+          actualizado_en TEXT NOT NULL, eliminado INTEGER NOT NULL DEFAULT 0,
+          pendiente INTEGER NOT NULL DEFAULT 0)''');
+      batch.execute('CREATE INDEX idx_${tabla}_vehiculo ON $tabla(vehiculo_id)');
+    }
+    await batch.commit(noResult: true);
+  }
+
+  /// v3: preferencias de recordatorio por vehículo (mismo formato que las tablas de v2).
+  static Future<void> _crearV3(Database db) => db.execute('''
+        CREATE TABLE config_recordatorios (
+          id TEXT PRIMARY KEY, vehiculo_id TEXT, datos TEXT NOT NULL,
+          actualizado_en TEXT NOT NULL, eliminado INTEGER NOT NULL DEFAULT 0,
+          pendiente INTEGER NOT NULL DEFAULT 0)''');
+
+  static Future<void> _crearV1(Database db) async {
     final batch = db.batch()
       ..execute('''
         CREATE TABLE planes (
@@ -57,6 +93,11 @@ class BaseLocal {
       }
       for (final p in paquete.planes) {
         await tx.delete('items', where: 'plan_codigo = ?', whereArgs: [p.codigo]);
+        if (p.estado == 'rechazado') {
+          // El administrador lo rechazó: deja de mostrarse (llega en los paquetes incrementales).
+          await tx.delete('planes', where: 'codigo = ?', whereArgs: [p.codigo]);
+          continue;
+        }
         await tx.insert(
           'planes',
           {
@@ -108,6 +149,11 @@ class BaseLocal {
       orderBy: 'motor',
     );
     return [for (final f in filas) await _planDesdeFila(f)];
+  }
+
+  Future<Plan?> obtenerPlan(String codigo) async {
+    final filas = await _db.query('planes', where: 'codigo = ?', whereArgs: [codigo]);
+    return filas.isEmpty ? null : _planDesdeFila(filas.first);
   }
 
   Future<Map<String, Componente>> componentes() async {

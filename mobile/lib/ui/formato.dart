@@ -23,3 +23,15 @@ String intervalo(int? intervaloKm, int? meses) {
   ];
   return partes.join(' o ');
 }
+
+/// 350 → "350 m"; 1234 → "1,2 km"
+String distancia(int metros) =>
+    metros < 1000 ? '$metros m' : '${(metros / 1000).toStringAsFixed(metros < 10000 ? 1 : 0).replaceAll('.', ',')} km';
+
+const _meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+/// 2026-06-15 → "15 jun 2026"
+String fecha(DateTime d) => '${d.day} ${_meses[d.month - 1]} ${d.year}';
+
+/// 45.5 → "$45,50"
+String dinero(double valor) => '\$${valor.toStringAsFixed(2).replaceAll('.', ',')}';

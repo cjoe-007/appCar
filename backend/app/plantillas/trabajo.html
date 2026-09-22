@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block titulo %}Búsqueda {{ t.marca }} {{ t.modelo }}{% endblock %}
+{% block contenido %}
+<h1>{{ t.marca }} {{ t.modelo }} {{ t.anio }} <span class="chip {{ t.estado }}">{{ t.estado }}</span></h1>
+<p class="suave">Solicitada {{ t.creado_en.strftime("%Y-%m-%d %H:%M") }} · intentos: {{ t.intentos }}</p>
+
+{% if t.estado in ["error", "sin_resultado"] %}
+<form method="post" action="/admin/trabajos/{{ t.id }}/reintentar"><button>Volver a buscar</button></form>
+{% endif %}
+
+{% if t.planes %}
+<h2>Planes creados</h2>
+{% for c in t.planes %}<a href="/admin/planes/{{ c }}">{{ c }}</a><br>{% endfor %}
+{% endif %}
+
+{% if t.error %}
+<h2>{{ "Error" if t.estado == "error" else "Advertencias de la validación" }}</h2>
+<pre>{{ t.error }}</pre>
+{% endif %}
+
+{% if t.fuentes %}
+<h2>Fuentes</h2>
+{% for f in t.fuentes %}{% if f.startswith("http") %}<a href="{{ f }}" target="_blank" rel="noopener noreferrer">{{ f }}</a><br>{% endif %}{% endfor %}
+{% endif %}
+
+<h2>Notas de la investigación</h2>
+<pre>{{ t.investigacion or "(sin notas)" }}</pre>
+{% endblock %}

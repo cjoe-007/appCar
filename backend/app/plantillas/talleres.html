@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block titulo %}Talleres aliados{% endblock %}
+{% block contenido %}
+<h1>Talleres aliados</h1>
+<p class="suave">Aparecen primero y destacados en el mapa de la app, junto a los talleres de OpenStreetMap.</p>
+<p><a href="/admin/talleres/nuevo">+ Agregar taller</a></p>
+<div class="tabla-wrap"><table>
+  <tr><th>Nombre</th><th>Dirección</th><th>Teléfono</th><th>Servicios</th><th>Estado</th></tr>
+  {% for t in talleres %}
+  <tr>
+    <td><a href="/admin/talleres/{{ t.id }}">{{ t.nombre }}</a></td>
+    <td>{{ t.direccion or "" }}</td>
+    <td>{{ t.telefono or "" }}</td>
+    <td>{{ (t.servicios or [])|join(", ") }}</td>
+    <td><span class="chip {{ 'verificado' if t.activo else 'rechazado' }}">{{ "activo" if t.activo else "inactivo" }}</span></td>
+  </tr>
+  {% else %}
+  <tr><td colspan="5" class="suave">Todavía no hay talleres aliados.</td></tr>
+  {% endfor %}
+</table></div>
+{% endblock %}

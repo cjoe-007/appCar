@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block titulo %}{{ plan.marca }} {{ plan.modelo }}{% endblock %}
+{% block contenido %}
+<h1>{{ plan.marca }} {{ plan.modelo }} <span class="chip {{ plan.estado }}">{{ plan.estado }}</span></h1>
+<p class="suave">{{ plan.codigo }} · versión de datos {{ plan.version_datos }}</p>
+
+{% if guardado %}<div class="aviso ok">Cambios guardados. Las apps los recibirán en su próxima sincronización.</div>{% endif %}
+{% for e in errores %}<div class="aviso error">{{ e }}</div>{% endfor %}
+{% if trabajo %}
+<div class="aviso">Generado por IA en la búsqueda <a href="/admin/trabajos/{{ trabajo.id }}">{{ trabajo.marca }} {{ trabajo.modelo }} {{ trabajo.anio }}</a>
+  (ahí están las notas de investigación). Compara con las fuentes antes de verificar.</div>
+{% endif %}
+
+<form method="post" action="/admin/planes/{{ plan.codigo }}">
+  <div class="tarjeta">
+    <div class="fila">
+      <label style="flex:2 1 180px">Motor<input name="motor" value="{{ plan.motor }}"></label>
+      <label style="flex:1 1 120px">Combustible
+        <select name="combustible">
+          {% for c in ["gasolina", "diesel", "hibrido", "electrico", "gas"] %}
+          <option {{ "selected" if c == plan.combustible }}>{{ c }}</option>{% endfor %}
+        </select>
+      </label>
+      <label style="flex:1 1 120px">Transmisión
+        <select name="transmision">
+          <option value="" {{ "selected" if not plan.transmision }}>(ambas)</option>
+          {% for t in ["manual", "automatica"] %}<option {{ "selected" if t == plan.transmision }}>{{ t }}</option>{% endfor %}
+        </select>
+      </label>
+      <label style="flex:1 1 90px">Año desde<input name="anio_desde" type="number" value="{{ plan.anio_desde }}"></label>
+      <label style="flex:1 1 90px">Año hasta<input name="anio_hasta" type="number" value="{{ plan.anio_hasta }}"></label>
+      <label style="flex:1 1 90px">Confianza<input name="confianza" type="number" step="0.05" min="0" max="1" value="{{ plan.confianza }}"></label>
+    </div>
+    <label>Notas<textarea name="notas" rows="2">{{ plan.notas or "" }}</textarea></label>
+    <label>Fuentes (una URL por línea)<textarea name="fuentes" rows="3">{{ plan.fuentes|join("\n") }}</textarea></label>
+    {% for f in plan.fuentes %}{% if f.startswith("http") %}<a href="{{ f }}" target="_blank" rel="noopener noreferrer">{{ f }}</a><br>{% endif %}{% endfor %}
+  </div>
+
+  <h2>Ítems</h2>
+  <p class="suave">Para quitar un ítem, deja el componente vacío. Las filas en blanco del final sirven para agregar.</p>
+  <div class="tabla-wrap"><table>
+    <tr><th>Componente</th><th>Acción</th><th>Km</th><th>Meses</th><th>Km severo</th><th>Especificación</th><th>Notas</th></tr>
+    {% for i in plan.items + [none, none, none] %}
+    <tr>
+      <td><select name="i_componente">
+        <option value=""></option>
+        {% for c in componentes %}<option value="{{ c.codigo }}" {{ "selected" if i and i.componente == c.codigo }}>{{ c.nombre }}</option>{% endfor %}
+      </select></td>
+      <td><select name="i_accion">
+        {% for a in ["cambiar", "inspeccionar", "ajustar"] %}<option {{ "selected" if i and i.accion == a }}>{{ a }}</option>{% endfor %}
+      </select></td>
+      <td><input name="i_km" inputmode="numeric" value="{{ i.km if i and i.km else '' }}" style="min-width:80px"></td>
+      <td><input name="i_meses" inputmode="numeric" value="{{ i.meses if i and i.meses else '' }}" style="min-width:60px"></td>
+      <td><input name="i_severo" inputmode="numeric" value="{{ i.severo_km if i and i.severo_km else '' }}" style="min-width:80px"></td>
+      <td><input name="i_espec" value="{{ i.espec or '' if i else '' }}" style="min-width:140px"></td>
+      <td><input name="i_notas" value="{{ i.notas or '' if i else '' }}" style="min-width:140px"></td>
+    </tr>
+    {% endfor %}
+  </table></div>
+
+  <div class="fila" style="margin-top:14px">
+    <button name="accion" value="guardar">Guardar cambios</button>
+    <button name="accion" value="verificar" class="ok">Guardar y marcar verificado</button>
+    <button name="accion" value="rechazar" class="peligro" onclick="return confirm('¿Rechazar este plan? Dejará de mostrarse en las apps.')">Rechazar</button>
+  </div>
+</form>
+{% endblock %}

@@ -1,0 +1,16 @@
+{% if trabajos %}
+<div class="tabla-wrap"><table>
+  <tr><th>Fecha</th><th>Vehículo</th><th>Estado</th><th>Intentos</th><th>Planes</th></tr>
+  {% for t in trabajos %}
+  <tr>
+    <td class="suave">{{ t.creado_en.strftime("%Y-%m-%d %H:%M") }}</td>
+    <td><a href="/admin/trabajos/{{ t.id }}">{{ t.marca }} {{ t.modelo }} {{ t.anio }}</a></td>
+    <td><span class="chip {{ t.estado }}">{{ t.estado }}</span></td>
+    <td>{{ t.intentos }}</td>
+    <td>{% for c in t.planes or [] %}<a href="/admin/planes/{{ c }}">{{ c }}</a><br>{% endfor %}</td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% else %}
+<p class="suave">Todavía no hay búsquedas con IA.</p>
+{% endif %}

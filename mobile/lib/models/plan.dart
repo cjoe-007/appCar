@@ -120,6 +120,25 @@ class Plan {
       );
 }
 
+/// Estado de una búsqueda con IA (POST/GET /api/ia/solicitudes).
+class SolicitudIA {
+  final String? id; // null si el plan ya existía y no hizo falta buscar
+  final String estado; // pendiente | procesando | completado | sin_resultado | error
+  final String mensaje;
+  final List<Plan> planes;
+
+  const SolicitudIA({required this.id, required this.estado, required this.mensaje, this.planes = const []});
+
+  bool get terminada => estado != 'pendiente' && estado != 'procesando';
+
+  factory SolicitudIA.fromJson(Map<String, dynamic> j) => SolicitudIA(
+        id: j['id'],
+        estado: j['estado'],
+        mensaje: j['mensaje'],
+        planes: [for (final p in j['planes'] ?? const []) Plan.fromJson(p)],
+      );
+}
+
 class Paquete {
   final int versionDatos;
   final List<Componente> componentes;

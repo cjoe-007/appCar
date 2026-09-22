@@ -87,12 +87,11 @@ def plan_a_schema(plan: Plan) -> PlanSchema:
 
 
 def exportar_paquete(session: Session, desde_version: int = 0) -> PaqueteSchema:
-    planes = session.scalars(
-        select(Plan)
-        .where(Plan.version_datos > desde_version, Plan.estado != "rechazado")
-        .options(*_CARGA_PLAN)
-        .order_by(Plan.codigo)
-    ).all()
+    """El paquete completo (desde 0) no trae planes rechazados. Los incrementales sí, para que la app los borre."""
+    consulta = select(Plan).where(Plan.version_datos > desde_version).options(*_CARGA_PLAN).order_by(Plan.codigo)
+    if desde_version == 0:
+        consulta = consulta.where(Plan.estado != "rechazado")
+    planes = session.scalars(consulta).all()
     componentes = session.scalars(select(Componente).order_by(Componente.codigo)).all()
     return PaqueteSchema(
         version_datos=version_datos_actual(session),

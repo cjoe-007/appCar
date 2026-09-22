@@ -49,9 +49,10 @@ def test_calcular(client):
 
 def test_paquete_incremental(client):
     completo = client.get("/api/paquete").json()
-    assert completo["version_datos"] == 1
-    assert len(completo["planes"]) == 7
-    assert client.get("/api/paquete", params={"desde": 1}).json()["planes"] == []
+    semilla = {p["codigo"] for p in completo["planes"] if p["version_datos"] == 1}
+    assert len(semilla) == 7  # los 7 planes de la semilla (otros tests pueden haber agregado más)
+    ultima = completo["version_datos"]
+    assert client.get("/api/paquete", params={"desde": ultima}).json()["planes"] == []
 
 
 def test_admin_requiere_clave(client):
@@ -62,12 +63,13 @@ def test_admin_importa_y_sube_version(client):
     plan = client.get("/api/planes/kia-rio-1.4-gasolina-mt-2012-2023").json()
     plan["estado"] = "verificado"
     paquete = {"formato": 1, "version_datos": 0, "componentes": [], "planes": [plan]}
+    antes = client.get("/api/paquete").json()["version_datos"]
 
     r = client.post("/api/admin/paquete", json=paquete, headers={"X-Admin-Key": "clave-test"})
     assert r.status_code == 200
-    assert r.json()["version_datos"] == 2
+    assert r.json()["version_datos"] == antes + 1
 
-    delta = client.get("/api/paquete", params={"desde": 1}).json()
+    delta = client.get("/api/paquete", params={"desde": antes}).json()
     assert [p["codigo"] for p in delta["planes"]] == ["kia-rio-1.4-gasolina-mt-2012-2023"]
     assert delta["planes"][0]["estado"] == "verificado"
 

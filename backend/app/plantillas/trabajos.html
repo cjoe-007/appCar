@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block titulo %}Búsquedas IA{% endblock %}
+{% block contenido %}
+<h1>Búsquedas con IA</h1>
+<p>
+  <a href="/admin/trabajos">Todas</a>
+  {% for e in ["pendiente", "procesando", "completado", "sin_resultado", "error"] %}
+  · <a href="/admin/trabajos?estado={{ e }}">{{ e }} ({{ resumen.get(e, 0) }})</a>
+  {% endfor %}
+</p>
+{% include "_tabla_trabajos.html" %}
+{% endblock %}

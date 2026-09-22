@@ -51,4 +51,27 @@ void main() {
     expect(await base.versionDatos(), 0);
     expect(await base.buscarPlanes(plan.marca, plan.modelo, plan.anioDesde), hasLength(1));
   });
+
+  test('migra una BD v1 (fase 1-2) sin perder los planes', () async {
+    final ruta = '${Directory.systemTemp.createTempSync('appcar').path}/v1.db';
+    final v1 = await databaseFactoryFfi.openDatabase(ruta, options: OpenDatabaseOptions(
+      version: 1,
+      onCreate: (db, _) async {
+        await db.execute("CREATE TABLE planes (codigo TEXT PRIMARY KEY, marca TEXT NOT NULL, modelo TEXT NOT NULL, "
+            "anio_desde INTEGER NOT NULL, anio_hasta INTEGER NOT NULL, motor TEXT NOT NULL, combustible TEXT NOT NULL, "
+            "transmision TEXT, estado TEXT NOT NULL, confianza REAL NOT NULL, fuentes TEXT NOT NULL, notas TEXT, "
+            "version_datos INTEGER NOT NULL)");
+        await db.execute("INSERT INTO planes VALUES ('x', 'Kia', 'Rio', 2012, 2023, '1.4', 'gasolina', null, "
+            "'sin_verificar', 0.5, '[]', null, 1)");
+      },
+    ));
+    await v1.close();
+
+    final migrada = await BaseLocal.abrir(databaseFactoryFfi, ruta);
+    expect(await migrada.marcas(), ['Kia']);
+    final tablas = await migrada.db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'");
+    expect(tablas.map((t) => t['name']),
+        containsAll(['vehiculos', 'lecturas_km', 'mantenimientos', 'config_recordatorios']));
+    await migrada.cerrar();
+  });
 }

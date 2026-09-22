@@ -1,13 +1,11 @@
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import repositorio
 from app.config import settings
 from app.db import get_session
-from app.mantenimiento import ORDEN_ESTADO, ItemEntrada, evaluar_item
-from app.models import Componente
-from app.schemas import CalculoIn, CalculoOut, PaqueteSchema, PlanSchema, ResultadoItem
+from app.estado import evaluar_plan
+from app.schemas import CalculoIn, CalculoOut, PaqueteSchema, PlanSchema
 
 router = APIRouter(prefix="/api", tags=["planes"])
 
@@ -43,37 +41,12 @@ def calcular(datos: CalculoIn, session: Session = Depends(get_session)):
     plan = repositorio.obtener_plan(session, datos.plan_codigo)
     if plan is None:
         raise HTTPException(404, "Plan no encontrado")
-    nombres = {c.codigo: c.nombre for c in session.scalars(select(Componente))}
-
-    resultado = []
-    for item in plan.items:
-        ev = evaluar_item(
-            ItemEntrada(item.componente, item.accion, item.km, item.meses, item.severo_km),
-            datos.km_actual,
-            datos.uso_severo,
-        )
-        resultado.append(
-            ResultadoItem(
-                componente=item.componente,
-                nombre=nombres.get(item.componente, item.componente),
-                accion=item.accion,
-                estado=ev.estado,
-                intervalo_km=ev.intervalo_km,
-                meses=item.meses,
-                km_objetivo=ev.km_objetivo,
-                km_faltantes=ev.km_faltantes,
-                ultimo_km_programado=ev.ultimo_km_programado,
-                espec=item.espec,
-                notas=item.notas,
-            )
-        )
-    resultado.sort(key=lambda r: (ORDEN_ESTADO[r.estado], r.km_faltantes if r.km_faltantes is not None else 0))
     return CalculoOut(
         plan_codigo=plan.codigo,
         km_actual=datos.km_actual,
         uso_severo=datos.uso_severo,
         estado_plan=plan.estado,
-        items=resultado,
+        items=evaluar_plan(session, plan, datos.km_actual, datos.uso_severo),
     )
 
 

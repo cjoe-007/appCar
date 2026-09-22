@@ -18,14 +18,33 @@ services:
   api:
     build: ./backend
     restart: unless-stopped
-    environment:
+    environment: &entorno
       DATABASE_URL: postgresql+psycopg://appcar:${POSTGRES_PASSWORD}@db:5432/appcar
       ADMIN_API_KEY: ${ADMIN_API_KEY:-}
+      AUTH_MODO: ${AUTH_MODO:-firebase}
+      PUSH_MODO: ${PUSH_MODO:-firebase}
+      FIREBASE_CREDENCIALES: /run/secrets/firebase.json
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ADMIN_CLAVE: ${ADMIN_CLAVE:-}
+    volumes: &secretos
+      # Coloca aquí el JSON de la cuenta de servicio de Firebase con el nombre firebase.json
+      - ./secrets:/run/secrets:ro
     depends_on:
       db:
         condition: service_healthy
     ports:
       - "${API_PORT:-8000}:8000"
+
+  # Envía los recordatorios push. Una sola instancia (dos enviarían avisos duplicados).
+  programador:
+    build: ./backend
+    restart: unless-stopped
+    command: ["python", "-m", "app.programador"]
+    environment: *entorno
+    volumes: *secretos
+    depends_on:
+      db:
+        condition: service_healthy
 
   caddy:
     image: caddy:2-alpine
@@ -41,6 +60,17 @@ services:
       - caddy_data:/data
     depends_on:
       - api
+
+  # Atiende la cola de búsquedas con IA (vehículos que no están en la BD). Sin ANTHROPIC_API_KEY queda inactivo.
+  trabajador-ia:
+    build: ./backend
+    restart: unless-stopped
+    command: ["python", "-m", "app.trabajador_ia"]
+    environment: *entorno
+    volumes: *secretos
+    depends_on:
+      db:
+        condition: service_healthy
 
 volumes:
   pgdata:

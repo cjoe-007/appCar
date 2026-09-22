@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block titulo %}Inicio{% endblock %}
+{% block contenido %}
+<h1>Resumen</h1>
+<div class="fila">
+  {% for estado in ["generado_ia", "sin_verificar", "verificado", "rechazado"] %}
+  <a class="tarjeta kpi" href="/admin/planes?estado={{ estado }}" style="text-decoration:none;color:inherit">
+    <span class="chip {{ estado }}">{{ estado }}</span>
+    <b>{{ por_estado.get(estado, 0) }}</b> planes
+  </a>
+  {% endfor %}
+</div>
+<div class="fila">
+  {% for estado in ["pendiente", "procesando", "completado", "sin_resultado", "error"] %}
+  <a class="tarjeta kpi" href="/admin/trabajos?estado={{ estado }}" style="text-decoration:none;color:inherit">
+    <span class="chip {{ estado }}">{{ estado }}</span>
+    <b>{{ trabajos_resumen.get(estado, 0) }}</b> búsquedas IA
+  </a>
+  {% endfor %}
+</div>
+
+<h2>Planes generados por IA por revisar</h2>
+{% if por_revisar %}
+<div class="tabla-wrap"><table>
+  <tr><th>Vehículo</th><th>Versión</th><th>Ítems</th><th>Confianza</th><th>Fuentes</th></tr>
+  {% for p in por_revisar %}
+  <tr>
+    <td><a href="/admin/planes/{{ p.codigo }}">{{ p.marca }} {{ p.modelo }}</a></td>
+    <td>{{ p.motor }} {{ p.transmision or "" }} · {{ p.anio_desde }}–{{ p.anio_hasta }}</td>
+    <td>{{ p.items|length }}</td>
+    <td>{{ "%.0f"|format(p.confianza * 100) }} %</td>
+    <td>{{ p.fuentes|length }}</td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% else %}
+<p class="suave">No hay planes pendientes de revisión.</p>
+{% endif %}
+
+<h2>Búsquedas recientes</h2>
+{% include "_tabla_trabajos.html" %}
+{% endblock %}

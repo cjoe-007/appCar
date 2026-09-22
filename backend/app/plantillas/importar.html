@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block titulo %}Importar{% endblock %}
+{% block contenido %}
+<h1>Importar paquete</h1>
+{% if mensaje %}<div class="aviso ok">{{ mensaje }}</div>{% endif %}
+{% if error %}<div class="aviso error">{{ error }}</div>{% endif %}
+<p class="suave">Mismo formato que <code>backend/data/paquete_semilla.json</code>. Los planes con un código existente se
+  reemplazan; todos reciben una versión de datos nueva y las apps los descargan al sincronizar.</p>
+<form class="tarjeta" method="post" action="/admin/importar" enctype="multipart/form-data">
+  <label>Archivo JSON<input type="file" name="archivo" accept="application/json,.json"></label>
+  <label>…o pega el JSON<textarea name="json" rows="12"></textarea></label>
+  <button>Importar</button>
+</form>
+{% endblock %}
