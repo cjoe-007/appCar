@@ -1,0 +1,42 @@
+{
+  "_nota": "Lista inicial de dominios para clasificar las fuentes de la IA. Se carga una sola vez; después se administra en /admin/fuentes. Revisa y completa los sitios oficiales de cada marca en tu país.",
+  "dominios": [
+    {"dominio": "toyota.com", "nivel": "oficial", "marca": "Toyota"},
+    {"dominio": "toyota.com.ec", "nivel": "oficial", "marca": "Toyota"},
+    {"dominio": "chevrolet.com", "nivel": "oficial", "marca": "Chevrolet"},
+    {"dominio": "chevrolet.com.ec", "nivel": "oficial", "marca": "Chevrolet"},
+    {"dominio": "gm.com", "nivel": "oficial", "marca": "Chevrolet"},
+    {"dominio": "kia.com", "nivel": "oficial", "marca": "Kia"},
+    {"dominio": "hyundai.com", "nivel": "oficial", "marca": "Hyundai"},
+    {"dominio": "nissan-global.com", "nivel": "oficial", "marca": "Nissan"},
+    {"dominio": "nissanusa.com", "nivel": "oficial", "marca": "Nissan"},
+    {"dominio": "mazda.com", "nivel": "oficial", "marca": "Mazda"},
+    {"dominio": "mazdausa.com", "nivel": "oficial", "marca": "Mazda"},
+    {"dominio": "globalsuzuki.com", "nivel": "oficial", "marca": "Suzuki"},
+    {"dominio": "ford.com", "nivel": "oficial", "marca": "Ford"},
+    {"dominio": "volkswagen.com", "nivel": "oficial", "marca": "Volkswagen"},
+    {"dominio": "vw.com", "nivel": "oficial", "marca": "Volkswagen"},
+    {"dominio": "renault.com", "nivel": "oficial", "marca": "Renault"},
+    {"dominio": "honda.com", "nivel": "oficial", "marca": "Honda"},
+    {"dominio": "mitsubishi-motors.com", "nivel": "oficial", "marca": "Mitsubishi"},
+
+    {"dominio": "manualslib.com", "nivel": "confiable", "marca": null, "notas": "Aloja copias de manuales originales"},
+
+    {"dominio": "facebook.com", "nivel": "no_confiable", "marca": null},
+    {"dominio": "instagram.com", "nivel": "no_confiable", "marca": null},
+    {"dominio": "tiktok.com", "nivel": "no_confiable", "marca": null},
+    {"dominio": "x.com", "nivel": "no_confiable", "marca": null},
+    {"dominio": "twitter.com", "nivel": "no_confiable", "marca": null},
+    {"dominio": "youtube.com", "nivel": "no_confiable", "marca": null},
+    {"dominio": "reddit.com", "nivel": "no_confiable", "marca": null},
+    {"dominio": "quora.com", "nivel": "no_confiable", "marca": null},
+    {"dominio": "pinterest.com", "nivel": "no_confiable", "marca": null},
+    {"dominio": "mercadolibre.com.ec", "nivel": "no_confiable", "marca": null},
+    {"dominio": "mercadolibre.com.mx", "nivel": "no_confiable", "marca": null},
+    {"dominio": "mercadolibre.com.ar", "nivel": "no_confiable", "marca": null},
+    {"dominio": "mercadolibre.com.co", "nivel": "no_confiable", "marca": null},
+    {"dominio": "olx.com.ec", "nivel": "no_confiable", "marca": null},
+    {"dominio": "amazon.com", "nivel": "no_confiable", "marca": null},
+    {"dominio": "ebay.com", "nivel": "no_confiable", "marca": null}
+  ]
+}

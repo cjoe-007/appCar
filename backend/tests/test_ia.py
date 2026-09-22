@@ -5,15 +5,18 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from app import ia
+from app import fuentes, ia, solicitudes_ia
 from app.config import settings
 from app.db import SessionLocal
 from app.ia import ItemIA, ResultadoIA, VersionIA
-from app.models import TrabajoIA
+from app.models import DominioFuente, TrabajoIA
 from app.solicitudes_ia import MAX_INTENTOS, procesar_siguiente
 
 CATALOGO = {"aceite_motor", "filtro_aceite", "filtro_aire", "bujias", "liquido_frenos", "frenos", "llantas_rotacion"}
 URL_MANUAL = "https://fabricante.example/manual.pdf"
+# En las pruebas, fabricante.example es el sitio oficial de la marca.
+NIVEL_PRUEBA = fuentes.clasificador({"fabricante.example": "oficial", "foro.example": "no_confiable",
+                                     "tecnica.example": "confiable"})
 
 
 def item(componente, km=None, meses=None, severo=None, accion="cambiar"):
@@ -81,8 +84,9 @@ class ClienteFalso:
 # --- validar ---
 
 
-def validar(res, anio=2020, urls=frozenset({URL_MANUAL}), existentes=None):
-    return ia.validar(res, "toyota", "Yaris", anio, CATALOGO, set(urls), existentes if existentes is not None else set())
+def validar(res, anio=2020, urls=frozenset({URL_MANUAL}), existentes=None, exigir=True):
+    return ia.validar(res, "toyota", "Yaris", anio, CATALOGO, set(urls), existentes if existentes is not None else set(),
+                      nivel_de=NIVEL_PRUEBA, exigir_fuente_confiable=exigir)
 
 
 def test_validar_plan_correcto():
@@ -120,10 +124,55 @@ def test_validar_descarta_versiones_sin_el_anio_o_incompletas():
     assert len(v.advertencias) == 2
 
 
-def test_validar_fuentes_inventadas_bajan_la_confianza():
+def test_validar_fuentes_inventadas_no_cuentan():
     v = validar(resultado(version(), fuentes=["https://inventada.example/x"]))
-    assert v.fuentes == []
-    assert v.planes[0].confianza == round(0.8 * 0.6, 2)
+    assert v.fuentes == [] and v.mejor_fuente == "desconocida"
+    assert v.planes[0].estado == "en_revision"
+    assert v.planes[0].confianza == round(0.4 * 0.6, 2)
+
+
+# --- Nivel de confianza de las fuentes ---
+
+FORO = "https://foro.example/hilo/123"
+TECNICA = "https://tecnica.example/guia"
+BLOG = "https://blog-desconocido.example/post"
+
+
+def test_fuente_oficial_publica_con_confianza_alta():
+    v = validar(resultado(version(), fuentes=[URL_MANUAL, BLOG]), urls={URL_MANUAL, BLOG})
+    assert v.mejor_fuente == "oficial"
+    assert (v.planes[0].estado, v.planes[0].confianza) == ("generado_ia", 0.8)
+
+
+def test_solo_fuente_confiable_publica_con_menos_confianza():
+    v = validar(resultado(version(), fuentes=[TECNICA]), urls={TECNICA})
+    assert v.mejor_fuente == "confiable"
+    assert (v.planes[0].estado, v.planes[0].confianza) == ("generado_ia", 0.6)
+
+
+def test_fuentes_no_confiables_se_descartan_y_el_plan_queda_en_revision():
+    v = validar(resultado(version(), fuentes=[FORO, BLOG]), urls={FORO, BLOG})
+    assert v.fuentes == [BLOG]
+    assert any("no confiables" in a for a in v.advertencias)
+    assert (v.planes[0].estado, v.planes[0].confianza) == ("en_revision", 0.4)
+
+
+def test_sin_exigir_fuente_confiable_se_publica_igual():
+    v = validar(resultado(version(), fuentes=[BLOG]), urls={BLOG}, exigir=False)
+    assert (v.planes[0].estado, v.planes[0].confianza) == ("generado_ia", 0.4)
+
+
+@pytest.mark.parametrize(("url", "nivel"), [
+    ("https://fabricante.example/manual.pdf", "oficial"),
+    ("https://www.fabricante.example/x", "oficial"),
+    ("https://soporte.fabricante.example/x", "oficial"),
+    ("https://fabricante.example.estafa.com/x", "desconocida"),  # no es subdominio del oficial
+    ("https://otrofabricante.example/x", "desconocida"),
+    ("https://foro.example:8080/x", "no_confiable"),
+    ("no es una url", "desconocida"),
+])
+def test_clasificador(url, nivel):
+    assert NIVEL_PRUEBA(url) == nivel
 
 
 def test_validar_codigo_unico_y_no_encontrado():
@@ -134,6 +183,15 @@ def test_validar_codigo_unico_y_no_encontrado():
 
 
 # --- investigar / extraer ---
+
+
+def test_investigar_prioriza_oficiales_y_bloquea_no_confiables():
+    cliente = ClienteFalso()
+    ia.investigar(cliente, "Kia", "Picanto", 2019, oficiales=["kia.com"], bloqueados=["facebook.com", "reddit.com"])
+    llamada = cliente.llamadas_create[0]
+    assert "kia.com" in llamada["messages"][0]["content"]
+    for herramienta in llamada["tools"]:
+        assert herramienta["blocked_domains"] == ["facebook.com", "reddit.com"]
 
 
 def test_investigar_usa_web_y_fallback_y_reanuda_pause_turn():
@@ -169,8 +227,13 @@ def test_extraer_sin_resultado_parseado():
 
 @pytest.fixture
 def ia_activa(monkeypatch):
+    monkeypatch.setattr(settings, "ia_proveedor", "anthropic")
     monkeypatch.setattr(settings, "anthropic_api_key", "clave-de-prueba")
     monkeypatch.setattr(settings, "ia_max_por_ip_hora", 1000)
+    monkeypatch.setattr(solicitudes_ia, "SEGUNDOS_ENTRE_REINTENTOS", 0)
+    with SessionLocal() as session:
+        session.merge(DominioFuente(dominio="fabricante.example", nivel="oficial", marca="Kia"))
+        session.commit()
 
 
 def modelo_unico():
@@ -183,7 +246,10 @@ def test_si_el_plan_existe_no_busca(client):
     assert r.json()["id"] is None and r.json()["planes"][0]["codigo"].startswith("toyota-corolla")
 
 
-def test_ia_deshabilitada_sin_clave(client, monkeypatch):
+@pytest.mark.parametrize("proveedor", ["gemini", "anthropic"])
+def test_ia_deshabilitada_sin_clave(client, monkeypatch, proveedor):
+    monkeypatch.setattr(settings, "ia_proveedor", proveedor)
+    monkeypatch.setattr(settings, "gemini_api_key", "")
     monkeypatch.setattr(settings, "anthropic_api_key", "")
     r = client.post("/api/ia/solicitudes", json={"marca": "Kia", "modelo": modelo_unico(), "anio": 2020})
     assert r.status_code == 503
@@ -205,7 +271,7 @@ def _procesar_hasta(modelo, cliente):
     """Procesa la cola hasta que se procese el trabajo de este modelo (otros tests pueden dejar trabajos en cola)."""
     for _ in range(50):
         with SessionLocal() as session:
-            if not procesar_siguiente(session, cliente):
+            if not procesar_siguiente(session, ia.ProveedorAnthropic(cliente)):
                 return
             t = session.query(TrabajoIA).filter(TrabajoIA.modelo == modelo).one()
             if t.estado != "pendiente":
@@ -248,3 +314,55 @@ def test_trabajo_con_errores_reintenta_y_luego_falla(client, ia_activa):
         t = session.get(TrabajoIA, trabajo_id)
         assert (t.estado, t.intentos) == ("error", MAX_INTENTOS)
         assert "sin red" in t.error
+
+
+def test_espera_antes_de_reintentar(client, ia_activa, monkeypatch):
+    """Tras un error (p. ej. límite por minuto del nivel gratuito) no se reintenta enseguida."""
+    monkeypatch.setattr(solicitudes_ia, "SEGUNDOS_ENTRE_REINTENTOS", 3600)
+    modelo = modelo_unico()
+    trabajo_id = client.post("/api/ia/solicitudes", json={"marca": "Kia", "modelo": modelo, "anio": 2020}).json()["id"]
+    _procesar_hasta(modelo, ClienteFalso(error=RuntimeError("429 límite por minuto")))
+    with SessionLocal() as session:
+        assert session.get(TrabajoIA, trabajo_id).intentos == 1
+        procesar_siguiente(session, ia.ProveedorAnthropic(ClienteFalso()))  # no debe tomar este trabajo todavía
+        t = session.get(TrabajoIA, trabajo_id)
+        session.refresh(t)
+        assert (t.estado, t.intentos) == ("pendiente", 1)
+
+
+def test_el_plan_dice_que_modelo_lo_genero(client, ia_activa):
+    modelo = modelo_unico()
+    trabajo_id = client.post("/api/ia/solicitudes", json={"marca": "Kia", "modelo": modelo, "anio": 2020}).json()["id"]
+    _procesar_hasta(modelo, ClienteFalso())
+    plan = client.get(f"/api/ia/solicitudes/{trabajo_id}").json()["planes"][0]
+    assert "(claude-opus-5)" in plan["notas"]
+
+
+def test_sin_fuentes_confiables_la_busqueda_queda_en_revision(client, ia_activa):
+    modelo = modelo_unico()
+    blog = "https://blog-desconocido.example/post"
+    cliente = ClienteFalso(
+        investigacion=[respuesta(busqueda(blog), texto("Notas de un blog"))],
+        extraccion=resultado(version(), fuentes=[blog]),
+    )
+    trabajo_id = client.post("/api/ia/solicitudes", json={"marca": "Kia", "modelo": modelo, "anio": 2020}).json()["id"]
+    _procesar_hasta(modelo, cliente)
+
+    r = client.get(f"/api/ia/solicitudes/{trabajo_id}").json()
+    assert r["estado"] == "en_revision" and r["planes"] == [] and "técnico" in r["mensaje"]
+    # No se publica: ni búsqueda, ni paquete, ni consulta directa
+    assert client.get("/api/planes/buscar", params={"marca": "Kia", "modelo": modelo, "anio": 2020}).json() == []
+    with SessionLocal() as session:
+        codigo = session.get(TrabajoIA, trabajo_id).planes[0]
+    assert client.get(f"/api/planes/{codigo}").status_code == 404
+    assert codigo not in [p["codigo"] for p in client.get("/api/paquete").json()["planes"]]
+    # Repetir la solicitud no vuelve a gastar una búsqueda
+    assert client.post("/api/ia/solicitudes", json={"marca": "Kia", "modelo": modelo, "anio": 2020}).json()["id"] == trabajo_id
+
+
+def test_la_semilla_de_fuentes_se_carga(client):
+    with SessionLocal() as session:
+        nivel_de = fuentes.clasificador_bd(session)
+        assert nivel_de("https://www.toyota.com.ec/mantenimiento") == "oficial"
+        assert nivel_de("https://m.facebook.com/grupo") == "no_confiable"
+        assert "toyota.com.ec" in fuentes.oficiales_de(session, "toyota")

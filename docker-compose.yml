@@ -24,7 +24,10 @@ services:
       AUTH_MODO: ${AUTH_MODO:-firebase}
       PUSH_MODO: ${PUSH_MODO:-firebase}
       FIREBASE_CREDENCIALES: /run/secrets/firebase.json
+      IA_PROVEEDOR: ${IA_PROVEEDOR:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      IA_EXIGIR_FUENTE_CONFIABLE: ${IA_EXIGIR_FUENTE_CONFIABLE:-true}
       ADMIN_CLAVE: ${ADMIN_CLAVE:-}
     volumes: &secretos
       # Coloca aquí el JSON de la cuenta de servicio de Firebase con el nombre firebase.json

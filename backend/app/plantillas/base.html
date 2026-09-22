@@ -39,6 +39,9 @@
     .sin_verificar, .pendiente, .procesando { color: var(--alerta); }
     .rechazado, .error { color: var(--peligro); }
     .generado_ia { color: var(--ia); }
+    .en_revision { color: var(--alerta); }
+    .oficial { color: var(--ok); } .confiable { color: var(--primario); }
+    .no_confiable { color: var(--peligro); } .desconocida { color: var(--suave); }
     .sin_resultado { color: var(--suave); }
     input, select, textarea { font: inherit; color: inherit; background: var(--fondo); border: 1px solid var(--borde);
                               border-radius: 6px; padding: 5px 7px; width: 100%; }
@@ -56,10 +59,11 @@
   <header>
     <strong>AppCar admin</strong>
     <a href="/admin">Inicio</a>
-    <a href="/admin/planes?estado=generado_ia">Por revisar</a>
+    <a href="/admin/planes?estado=por_revisar">Por revisar</a>
     <a href="/admin/planes">Planes</a>
     <a href="/admin/trabajos">Búsquedas IA</a>
     <a href="/admin/talleres">Talleres aliados</a>
+    <a href="/admin/fuentes">Fuentes</a>
     <a href="/admin/importar">Importar</a>
   </header>
   <main>{% block contenido %}{% endblock %}</main>

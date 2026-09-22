@@ -94,6 +94,16 @@ void main() {
     expect(await base.buscarPlanes('Suzuki', 'Swift', 2020), isEmpty);
   });
 
+  test('en revisión (sin fuentes confiables): termina sin planes y con el mensaje del servidor', () async {
+    final repo = repoCon((req) async => req.method == 'POST'
+        ? json({'id': 'r', 'estado': 'pendiente', 'mensaje': 'En cola', 'planes': []}, 202)
+        : json({'id': 'r', 'estado': 'en_revision', 'mensaje': 'Un técnico la revisará antes de publicarla', 'planes': []}));
+    final ultimo = await repo.buscarConIA('Suzuki', 'Swift', 2020, intervalo: Duration.zero).last;
+    expect((ultimo.estado, ultimo.terminada), ('en_revision', true));
+    expect(ultimo.mensaje, contains('técnico'));
+    expect(await base.buscarPlanes('Suzuki', 'Swift', 2020), isEmpty);
+  });
+
   test('el mensaje de error del servidor llega al usuario (límite de búsquedas)', () async {
     final repo = repoCon((_) async => json({'detail': 'Hiciste muchas búsquedas con IA en poco tiempo.'}, 429));
     expect(

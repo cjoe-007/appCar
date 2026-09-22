@@ -25,12 +25,19 @@ class Settings(BaseSettings):
     intervalo_recordatorios_min: int = 15
 
     # --- IA (fase 5): búsqueda de planes para vehículos que no están en la BD ---
-    # La clave se lee de ANTHROPIC_API_KEY (la usa directamente el SDK). Sin clave, la búsqueda con IA queda deshabilitada.
+    # "gemini": Google Gemini (tiene nivel gratuito, ideal para empezar). "anthropic": Claude (mejor calidad, de pago).
+    # Sin la clave del proveedor elegido, la búsqueda con IA queda deshabilitada.
+    ia_proveedor: Literal["gemini", "anthropic"] = "gemini"
+    gemini_api_key: str = ""
+    ia_modelo_gemini: str = "gemini-3.8-flash"
     anthropic_api_key: str = ""
-    ia_modelo: str = "claude-opus-5"
+    ia_modelo: str = "claude-opus-5"  # modelo de Claude cuando IA_PROVEEDOR=anthropic
     ia_max_trabajos_dia: int = 50  # tope global de búsquedas nuevas por día (controla el gasto)
     ia_max_por_ip_hora: int = 5  # tope por cliente, para evitar abuso
-    intervalo_trabajador_seg: int = 5  # cada cuánto revisa el trabajador si hay búsquedas pendientes
+    intervalo_trabajador_seg: int = 5
+    # Un plan de IA sin ninguna fuente oficial o confiable no se publica: queda "en_revision" hasta que un
+    # administrador lo apruebe en el panel.
+    ia_exigir_fuente_confiable: bool = True  # cada cuánto revisa el trabajador si hay búsquedas pendientes
 
     # --- Talleres (fase 6) ---
     # Servidor Overpass (OpenStreetMap). El público es gratuito con uso moderado; los resultados se guardan en caché.

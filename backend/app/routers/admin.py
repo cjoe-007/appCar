@@ -16,17 +16,18 @@ from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import repositorio
+from app import fuentes, repositorio
 from app.config import settings
 from app.db import get_session
-from app.models import Componente, Marca, Modelo, Plan, TallerAliado, TrabajoIA, Version
+from app.models import Componente, DominioFuente, Marca, Modelo, Plan, TallerAliado, TrabajoIA, Version
 from app.schemas import ItemSchema, PaqueteSchema, PlanSchema
-from app.solicitudes_ia import reintentar, resumen
+from app.solicitudes_ia import plan_aprobado, reintentar, resumen
 
 _basic = HTTPBasic(realm="AppCar admin")
 plantillas = Jinja2Templates(directory=Path(__file__).resolve().parent.parent / "plantillas")
 
-ESTADOS_PLAN = ["generado_ia", "sin_verificar", "verificado", "rechazado"]
+ESTADOS_PLAN = ["en_revision", "generado_ia", "sin_verificar", "verificado", "rechazado"]
+POR_REVISAR = ("en_revision", "generado_ia")
 
 
 def verificar_admin(request: Request, cred: HTTPBasicCredentials = Depends(_basic)) -> None:
@@ -57,7 +58,9 @@ def _consulta_planes(estado: str | None, texto: str | None):
         .options(*repositorio._CARGA_PLAN)
         .order_by(Marca.nombre, Modelo.nombre, Version.anio_desde)
     )
-    if estado:
+    if estado == "por_revisar":
+        consulta = consulta.where(Plan.estado.in_(POR_REVISAR))
+    elif estado:
         consulta = consulta.where(Plan.estado == estado)
     if texto:
         patron = f"%{texto.lower()}%"
@@ -68,7 +71,7 @@ def _consulta_planes(estado: str | None, texto: str | None):
 @router.get("", response_class=HTMLResponse)
 def inicio(request: Request, session: Session = Depends(get_session)):
     por_estado = dict(session.execute(select(Plan.estado, func.count()).group_by(Plan.estado)).all())
-    por_revisar = session.scalars(_consulta_planes("generado_ia", None).limit(50)).all()
+    por_revisar = session.scalars(_consulta_planes("por_revisar", None).limit(50)).all()
     trabajos = session.scalars(select(TrabajoIA).order_by(TrabajoIA.creado_en.desc()).limit(15)).all()
     return _pagina(request, "inicio.html", por_estado=por_estado, trabajos_resumen=resumen(session),
                    por_revisar=[repositorio.plan_a_schema(p) for p in por_revisar], trabajos=trabajos)
@@ -99,8 +102,14 @@ def ver_plan(request: Request, codigo: str, guardado: bool = False, session: Ses
         (t for t in session.scalars(select(TrabajoIA).where(TrabajoIA.estado == "completado")) if codigo in (t.planes or [])),
         None,
     )
-    return _pagina(request, "plan.html", plan=_obtener(session, codigo), componentes=_componentes(session),
-                   errores=[], guardado=guardado, trabajo=trabajo)
+    plan = _obtener(session, codigo)
+    return _pagina(request, "plan.html", plan=plan, componentes=_componentes(session), errores=[],
+                   guardado=guardado, trabajo=trabajo, niveles=_niveles(session, plan.fuentes))
+
+
+def _niveles(session: Session, urls: list[str]) -> dict[str, str]:
+    nivel_de = fuentes.clasificador_bd(session)
+    return {u: nivel_de(u) for u in urls}
 
 
 def _entero(valor: str | None) -> int | None:
@@ -153,8 +162,10 @@ async def guardar_plan(request: Request, codigo: str, session: Session = Depends
 
     if errores:
         return _pagina(request, "plan.html", plan=actual, componentes=_componentes(session), errores=errores,
-                       guardado=False, trabajo=None)
+                       guardado=False, trabajo=None, niveles=_niveles(session, actual.fuentes))
     repositorio.importar_paquete(session, PaqueteSchema(version_datos=0, componentes=[], planes=[nuevo]))
+    if nuevo.estado == "verificado":
+        plan_aprobado(session, codigo)
     return RedirectResponse(f"/admin/planes/{codigo}?guardado=1", status_code=303)
 
 
@@ -172,7 +183,7 @@ def ver_trabajo(request: Request, trabajo_id: str, session: Session = Depends(ge
     trabajo = session.get(TrabajoIA, trabajo_id)
     if trabajo is None:
         raise HTTPException(404, "Búsqueda no encontrada")
-    return _pagina(request, "trabajo.html", t=trabajo)
+    return _pagina(request, "trabajo.html", t=trabajo, niveles=_niveles(session, trabajo.fuentes or []))
 
 
 @router.post("/trabajos/{trabajo_id}/reintentar")
@@ -260,3 +271,38 @@ async def guardar_taller(request: Request, taller_id: str, session: Session = De
     session.add(taller)
     session.commit()
     return RedirectResponse("/admin/talleres", status_code=303)
+
+
+# --- Fuentes de la IA ---
+
+
+@router.get("/fuentes", response_class=HTMLResponse)
+def listar_fuentes(request: Request, session: Session = Depends(get_session), error: str | None = None):
+    dominios = session.scalars(select(DominioFuente).order_by(DominioFuente.nivel, DominioFuente.marca,
+                                                              DominioFuente.dominio)).all()
+    return _pagina(request, "fuentes.html", dominios=dominios, niveles=fuentes.NIVELES, error=error)
+
+
+@router.post("/fuentes", response_class=HTMLResponse)
+async def guardar_fuente(request: Request, session: Session = Depends(get_session)):
+    form = await request.form()
+    dominio = fuentes.dominio_de(form.get("dominio") or "")
+    nivel = form.get("nivel")
+    if "." not in dominio or nivel not in fuentes.NIVELES:
+        return listar_fuentes(request, session, error="Escribe un dominio válido (p. ej. toyota.com.ec) y un nivel.")
+    session.merge(DominioFuente(
+        dominio=dominio, nivel=nivel,
+        marca=(form.get("marca") or "").strip()[:80] or None,
+        notas=(form.get("notas") or "").strip()[:500] or None,
+    ))
+    session.commit()
+    return RedirectResponse("/admin/fuentes", status_code=303)
+
+
+@router.post("/fuentes/{dominio}/eliminar")
+def eliminar_fuente(dominio: str, session: Session = Depends(get_session)):
+    fila = session.get(DominioFuente, dominio)
+    if fila is not None:
+        session.delete(fila)
+        session.commit()
+    return RedirectResponse("/admin/fuentes", status_code=303)

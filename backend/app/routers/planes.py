@@ -25,7 +25,7 @@ def buscar_planes(
 @router.get("/planes/{codigo}", response_model=PlanSchema)
 def obtener_plan(codigo: str, session: Session = Depends(get_session)):
     plan = repositorio.obtener_plan(session, codigo)
-    if plan is None:
+    if plan is None or plan.estado == "en_revision":
         raise HTTPException(404, "Plan no encontrado")
     return repositorio.plan_a_schema(plan)
 

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block titulo %}Fuentes{% endblock %}
+{% block contenido %}
+<h1>Fuentes de la IA</h1>
+<p class="suave">Define qué sitios son de confianza. Un dominio cubre sus subdominios (toyota.com incluye owners.toyota.com).</p>
+<ul class="suave">
+  <li><span class="chip oficial">oficial</span> sitio del fabricante o su representante. La IA lo busca primero; un plan con esta fuente se publica (confianza hasta 80 %).</li>
+  <li><span class="chip confiable">confiable</span> sitio técnico serio. Se publica con confianza hasta 60 %.</li>
+  <li><span class="chip no_confiable">no_confiable</span> foros, redes, videos, ventas. Se descarta como fuente.</li>
+  <li>Sin ninguna oficial o confiable, el plan queda <span class="chip en_revision">en_revision</span> y no se publica hasta que lo apruebes.</li>
+</ul>
+{% if error %}<div class="aviso error">{{ error }}</div>{% endif %}
+
+<form class="tarjeta fila" method="post" action="/admin/fuentes">
+  <label style="flex:2 1 200px">Dominio<input name="dominio" placeholder="kia.com.ec" required></label>
+  <label style="flex:1 1 140px">Nivel
+    <select name="nivel">{% for n in niveles %}<option>{{ n }}</option>{% endfor %}</select>
+  </label>
+  <label style="flex:1 1 140px">Marca (si es oficial)<input name="marca" placeholder="Kia"></label>
+  <label style="flex:2 1 200px">Notas<input name="notas"></label>
+  <div style="align-self:end;margin-bottom:8px"><button>Agregar o actualizar</button></div>
+</form>
+
+<div class="tabla-wrap"><table>
+  <tr><th>Dominio</th><th>Nivel</th><th>Marca</th><th>Notas</th><th></th></tr>
+  {% for d in dominios %}
+  <tr>
+    <td>{{ d.dominio }}</td>
+    <td><span class="chip {{ d.nivel }}">{{ d.nivel }}</span></td>
+    <td>{{ d.marca or "" }}</td>
+    <td class="suave">{{ d.notas or "" }}</td>
+    <td>
+      <form method="post" action="/admin/fuentes/{{ d.dominio }}/eliminar" onsubmit="return confirm('¿Quitar {{ d.dominio }}?')">
+        <button class="peligro" style="padding:3px 10px">Quitar</button>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% endblock %}

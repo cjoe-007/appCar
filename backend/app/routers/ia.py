@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app import repositorio
 from app.db import get_session
 from app.models import TrabajoIA
-from app.schemas import SolicitudIAIn, SolicitudIAOut
+from app.schemas import NO_PUBLICADOS, SolicitudIAIn, SolicitudIAOut
 from app.solicitudes_ia import IADeshabilitada, LimiteIA, solicitar
 
 router = APIRouter(prefix="/api/ia", tags=["ia"])
@@ -13,6 +13,8 @@ MENSAJES = {
     "pendiente": "En cola. La búsqueda empezará en unos segundos.",
     "procesando": "Buscando manuales y fuentes con IA. Puede tardar un par de minutos.",
     "completado": "Plan encontrado.",
+    "en_revision": "Encontramos información, pero no de fuentes oficiales. Un técnico la revisará antes de "
+    "publicarla; vuelve a consultar en unos días.",
     "sin_resultado": "No encontramos información confiable para este vehículo.",
     "error": "La búsqueda falló. Lo revisaremos.",
 }
@@ -22,7 +24,7 @@ def _salida(session: Session, trabajo: TrabajoIA) -> SolicitudIAOut:
     planes = []
     if trabajo.estado == "completado":
         planes = [repositorio.plan_a_schema(p) for c in trabajo.planes if (p := repositorio.obtener_plan(session, c))]
-        planes = [p for p in planes if p.estado != "rechazado"]
+        planes = [p for p in planes if p.estado not in NO_PUBLICADOS]
     return SolicitudIAOut(id=trabajo.id, estado=trabajo.estado, mensaje=MENSAJES[trabajo.estado], planes=planes)
 
 

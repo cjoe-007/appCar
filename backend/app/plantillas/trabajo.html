@@ -20,7 +20,8 @@
 
 {% if t.fuentes %}
 <h2>Fuentes</h2>
-{% for f in t.fuentes %}{% if f.startswith("http") %}<a href="{{ f }}" target="_blank" rel="noopener noreferrer">{{ f }}</a><br>{% endif %}{% endfor %}
+{% for f in t.fuentes %}{% if f.startswith("http") %}<span class="chip {{ niveles.get(f, 'desconocida') }}">{{ niveles.get(f, 'desconocida') }}</span>
+<a href="{{ f }}" target="_blank" rel="noopener noreferrer">{{ f }}</a><br>{% endif %}{% endfor %}
 {% endif %}
 
 <h2>Notas de la investigación</h2>

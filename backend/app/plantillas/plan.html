@@ -6,6 +6,10 @@
 
 {% if guardado %}<div class="aviso ok">Cambios guardados. Las apps los recibirán en su próxima sincronización.</div>{% endif %}
 {% for e in errores %}<div class="aviso error">{{ e }}</div>{% endfor %}
+{% if plan.estado == "en_revision" %}
+<div class="aviso error">Este plan <b>no se muestra en la app</b>: la IA no encontró fuentes oficiales ni confiables.
+  Compáralo con el manual y, si es correcto, usa "Guardar y marcar verificado" para publicarlo.</div>
+{% endif %}
 {% if trabajo %}
 <div class="aviso">Generado por IA en la búsqueda <a href="/admin/trabajos/{{ trabajo.id }}">{{ trabajo.marca }} {{ trabajo.modelo }} {{ trabajo.anio }}</a>
   (ahí están las notas de investigación). Compara con las fuentes antes de verificar.</div>
@@ -33,7 +37,9 @@
     </div>
     <label>Notas<textarea name="notas" rows="2">{{ plan.notas or "" }}</textarea></label>
     <label>Fuentes (una URL por línea)<textarea name="fuentes" rows="3">{{ plan.fuentes|join("\n") }}</textarea></label>
-    {% for f in plan.fuentes %}{% if f.startswith("http") %}<a href="{{ f }}" target="_blank" rel="noopener noreferrer">{{ f }}</a><br>{% endif %}{% endfor %}
+    {% for f in plan.fuentes %}{% if f.startswith("http") %}<span class="chip {{ niveles.get(f, 'desconocida') }}">{{ niveles.get(f, 'desconocida') }}</span>
+    <a href="{{ f }}" target="_blank" rel="noopener noreferrer">{{ f }}</a><br>{% endif %}{% endfor %}
+    <p class="suave">¿Un sitio aparece como "desconocida" y es oficial? Agrégalo en <a href="/admin/fuentes">Fuentes</a>.</p>
   </div>
 
   <h2>Ítems</h2>

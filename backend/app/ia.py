@@ -1,14 +1,17 @@
 """Búsqueda con IA del plan de mantenimiento de un vehículo que no está en la BD.
 
-Dos pasos, cada uno una llamada a Claude:
+Hay dos proveedores intercambiables (IA_PROVEEDOR): Claude (este módulo) y Gemini (`app.ia_gemini`).
+Ambos siguen los mismos dos pasos, cada uno una llamada al modelo:
 1. `investigar`: con búsqueda y lectura web, encuentra el manual del propietario o fuentes confiables y escribe
    notas con los intervalos que encontró y de dónde salieron.
 2. `extraer`: convierte esas notas en un plan estructurado (salida validada con Pydantic) usando nuestro
    catálogo de componentes.
 
 Después `validar` descarta lo que no tiene sentido (intervalos fuera de rango, componentes desconocidos, fuentes
-que no aparecieron en la búsqueda) y arma los `PlanSchema` que se guardan con estado `generado_ia`.
-Un administrador los revisa en el panel antes de marcarlos como `verificado`.
+que no aparecieron en la búsqueda o de sitios no confiables) y arma los `PlanSchema`:
+- con alguna fuente oficial o confiable → `generado_ia` (se publica, con aviso en la app);
+- sin ninguna → `en_revision` (no se publica hasta que un administrador lo apruebe).
+Solo un administrador puede marcar un plan como `verificado`.
 """
 
 import logging
@@ -16,7 +19,8 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any, Literal
+from collections.abc import Callable
+from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel
 
@@ -27,7 +31,8 @@ log = logging.getLogger("appcar.ia")
 
 BETA_FALLBACK = "server-side-fallback-2026-07-01"
 MAX_CONTINUACIONES = 5  # reanudaciones por `pause_turn` (búsquedas largas)
-CONFIANZA_MAXIMA_IA = 0.8  # un plan de IA nunca se presenta como verificado
+# Tope de confianza de un plan de IA según la mejor fuente que lo respalda (nunca se presenta como verificado).
+CONFIANZA_POR_FUENTE = {"oficial": 0.8, "confiable": 0.6, "desconocida": 0.4}
 
 # Rangos razonables de intervalo en km por componente. Fuera de esto se asume un error de la IA.
 RANGOS_KM: dict[str, tuple[int, int]] = {
@@ -98,6 +103,7 @@ class PlanesValidados:
     planes: list[PlanSchema]
     advertencias: list[str]
     fuentes: list[str]
+    mejor_fuente: str = "desconocida"  # oficial | confiable | desconocida
 
 
 # --- Prompts ---
@@ -107,7 +113,8 @@ Tu tarea: encontrar el plan de mantenimiento preventivo del fabricante para el v
 
 Busca primero el manual del propietario o la guía de garantía y mantenimiento del fabricante (preferiblemente de
 Ecuador o Latinoamérica: los intervalos pueden diferir de EE. UU. o Europa). Si no está disponible, usa sitios de
-concesionarios oficiales o fuentes técnicas confiables. Evita foros salvo para confirmar algo puntual.
+concesionarios oficiales o fuentes técnicas confiables. No uses foros, redes sociales, videos ni sitios de venta
+como fuente: sus datos no son verificables.
 
 Escribe notas en español con:
 - Las versiones del modelo para ese año (motor, combustible, transmisión) y el rango de años de esa generación.
@@ -134,8 +141,11 @@ Reglas:
 - Si las notas no tienen datos suficientes, `encontrado` = false y explica en `motivo`."""
 
 
-def _prompt_investigacion(marca: str, modelo: str, anio: int) -> str:
-    return f"Vehículo: {marca} {modelo} {anio}. Encuentra su plan de mantenimiento preventivo."
+def _prompt_investigacion(marca: str, modelo: str, anio: int, oficiales: list[str] = ()) -> str:
+    texto = f"Vehículo: {marca} {modelo} {anio}. Encuentra su plan de mantenimiento preventivo."
+    if oficiales:
+        texto += f"\nSitios oficiales de {marca} (búscalos primero): {', '.join(oficiales)}."
+    return texto
 
 
 def _prompt_extraccion(marca: str, modelo: str, anio: int, notas: str, componentes: list[ComponenteSchema]) -> str:
@@ -147,16 +157,58 @@ def _prompt_extraccion(marca: str, modelo: str, anio: int, notas: str, component
     )
 
 
-# --- Llamadas a Claude ---
+# --- Proveedores ---
 
 
-def crear_cliente():
-    """Cliente de Anthropic, o None si no hay clave configurada (IA deshabilitada)."""
-    if not settings.anthropic_api_key:
+class ProveedorIA(Protocol):
+    nombre: str  # se guarda en las notas del plan, p. ej. "gemini-3.8-flash"
+
+    def investigar(
+        self, marca: str, modelo: str, anio: int, oficiales: list[str] = (), bloqueados: list[str] = ()
+    ) -> Investigacion:
+        """`oficiales`: sitios del fabricante a buscar primero. `bloqueados`: dominios a no usar (si el proveedor
+        permite filtrarlos en la búsqueda; si no, la validación los descarta igual)."""
+        ...
+
+    def extraer(
+        self, marca: str, modelo: str, anio: int, notas: str, componentes: list[ComponenteSchema]
+    ) -> ResultadoIA: ...
+
+
+class ProveedorAnthropic:
+    def __init__(self, cliente, modelo: str | None = None):
+        self.cliente = cliente
+        self.nombre = modelo or settings.ia_modelo
+
+    def investigar(self, marca, modelo, anio, oficiales=(), bloqueados=()) -> Investigacion:
+        return investigar(self.cliente, marca, modelo, anio, oficiales, bloqueados)
+
+    def extraer(self, marca, modelo, anio, notas, componentes) -> ResultadoIA:
+        return extraer(self.cliente, marca, modelo, anio, notas, componentes)
+
+
+def ia_habilitada() -> bool:
+    if settings.ia_proveedor == "gemini":
+        return bool(settings.gemini_api_key)
+    return bool(settings.anthropic_api_key)
+
+
+def crear_proveedor() -> ProveedorIA | None:
+    """El proveedor configurado en IA_PROVEEDOR, o None si falta su clave (IA deshabilitada)."""
+    if not ia_habilitada():
         return None
+    if settings.ia_proveedor == "gemini":
+        from google import genai
+
+        from app.ia_gemini import ProveedorGemini
+
+        return ProveedorGemini(genai.Client(api_key=settings.gemini_api_key), settings.ia_modelo_gemini)
     import anthropic
 
-    return anthropic.Anthropic(api_key=settings.anthropic_api_key, timeout=600.0)
+    return ProveedorAnthropic(anthropic.Anthropic(api_key=settings.anthropic_api_key, timeout=600.0))
+
+
+# --- Llamadas a Claude ---
 
 
 def _urls_de(bloques: list[Any]) -> set[str]:
@@ -181,8 +233,17 @@ def _verificar_rechazo(respuesta) -> None:
         raise ErrorIA(f"La IA declinó la solicitud ({getattr(detalle, 'category', None) or 'sin categoría'}).")
 
 
-def investigar(cliente, marca: str, modelo: str, anio: int) -> Investigacion:
-    mensajes: list[dict[str, Any]] = [{"role": "user", "content": _prompt_investigacion(marca, modelo, anio)}]
+MAX_BLOQUEADOS = 64  # la búsqueda web acepta hasta 64 dominios por lista
+
+
+def investigar(cliente, marca: str, modelo: str, anio: int, oficiales=(), bloqueados=()) -> Investigacion:
+    mensajes: list[dict[str, Any]] = [
+        {"role": "user", "content": _prompt_investigacion(marca, modelo, anio, list(oficiales))}
+    ]
+    busqueda: dict[str, Any] = {"type": "web_search_20260209", "name": "web_search", "max_uses": 8}
+    lectura: dict[str, Any] = {"type": "web_fetch_20260209", "name": "web_fetch", "max_uses": 6}
+    if bloqueados:
+        busqueda["blocked_domains"] = lectura["blocked_domains"] = list(bloqueados)[:MAX_BLOQUEADOS]
     textos: list[str] = []
     urls: set[str] = set()
     for _ in range(MAX_CONTINUACIONES + 1):
@@ -193,10 +254,7 @@ def investigar(cliente, marca: str, modelo: str, anio: int) -> Investigacion:
             fallbacks="default",  # si el modelo declina, la API reintenta con otro modelo
             thinking={"type": "adaptive"},
             system=SISTEMA_INVESTIGACION,
-            tools=[
-                {"type": "web_search_20260209", "name": "web_search", "max_uses": 8},
-                {"type": "web_fetch_20260209", "name": "web_fetch", "max_uses": 6},
-            ],
+            tools=[busqueda, lectura],
             messages=mensajes,
         )
         _verificar_rechazo(r)
@@ -277,16 +335,30 @@ def validar(
     catalogo: set[str],
     urls_vistas: set[str],
     codigos_existentes: set[str],
+    generado_por: str = "IA",
+    nivel_de: Callable[[str], str] = lambda url: "desconocida",
+    exigir_fuente_confiable: bool = True,
 ) -> PlanesValidados:
     advertencias: list[str] = []
     fuentes = [u for u in dict.fromkeys(resultado.fuentes) if u in urls_vistas]
     if len(fuentes) < len(set(resultado.fuentes)):
         advertencias.append("Se descartaron fuentes que no aparecieron en la búsqueda.")
+    descartadas = [u for u in fuentes if nivel_de(u) == "no_confiable"]
+    if descartadas:
+        advertencias.append(f"Se descartaron fuentes no confiables: {', '.join(descartadas)}")
+        fuentes = [u for u in fuentes if u not in descartadas]
+    niveles = {nivel_de(u) for u in fuentes}
+    mejor = next((n for n in ("oficial", "confiable") if n in niveles), "desconocida")
     if not resultado.encontrado:
         advertencias.append(f"La IA no encontró datos suficientes: {resultado.motivo or 'sin detalle'}")
-        return PlanesValidados([], advertencias, fuentes)
+        return PlanesValidados([], advertencias, fuentes, mejor)
 
-    confianza_base = max(0.0, min(resultado.confianza, CONFIANZA_MAXIMA_IA))
+    confianza_base = max(0.0, min(resultado.confianza, CONFIANZA_POR_FUENTE[mejor]))
+    estado = "generado_ia"
+    if mejor == "desconocida":
+        advertencias.append("Ninguna fuente es oficial ni está en la lista de confiables.")
+        if exigir_fuente_confiable:
+            estado = "en_revision"
     if not fuentes:
         confianza_base *= 0.6
     marca, modelo = nombre_propio(marca), nombre_propio(modelo)
@@ -333,10 +405,11 @@ def validar(
             motor=v.motor[:80],
             combustible=v.combustible,
             transmision=v.transmision,
-            estado="generado_ia",
+            estado=estado,
             confianza=round(confianza_base * len(items) / max(len(v.items), 1), 2),
             fuentes=fuentes,
-            notas="Plan generado por IA a partir de fuentes públicas. Revisar antes de marcarlo como verificado.",
+            notas=f"Plan generado por IA ({generado_por}) a partir de fuentes públicas. "
+            "Revisar antes de marcarlo como verificado.",
             items=items,
         ))
-    return PlanesValidados(planes, advertencias, fuentes)
+    return PlanesValidados(planes, advertencias, fuentes, mejor)

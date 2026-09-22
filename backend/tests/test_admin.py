@@ -109,3 +109,40 @@ def test_rechazar_saca_el_plan_de_las_busquedas_y_avisa_a_las_apps(client, admin
 def test_importar_json_invalido(client, admin):
     r = client.post("/admin/importar", auth=admin, data={"json": "{no es json"})
     assert "Paquete inválido" in r.text
+
+
+# --- Fuentes y planes en revisión ---
+
+
+def test_administrar_fuentes(client, admin):
+    r = client.post("/admin/fuentes", auth=admin, data={"dominio": "https://www.KIA.com.ec/servicio", "nivel": "oficial",
+                                                        "marca": "Kia"}, follow_redirects=False)
+    assert r.status_code == 303
+    pagina = client.get("/admin/fuentes", auth=admin).text
+    assert "<td>kia.com.ec</td>" in pagina  # se guarda normalizado: sin www, sin ruta, en minúsculas
+
+    assert "dominio válido" in client.post("/admin/fuentes", auth=admin, data={"dominio": "nada", "nivel": "oficial"}).text
+    client.post("/admin/fuentes/kia.com.ec/eliminar", auth=admin)
+    assert "<td>kia.com.ec</td>" not in client.get("/admin/fuentes", auth=admin).text
+
+
+def test_aprobar_plan_en_revision_lo_publica(client, admin, plan_ia):
+    from app.db import SessionLocal
+    from app.models import Plan, TrabajoIA
+
+    codigo, modelo = plan_ia
+    with SessionLocal() as session:  # simula lo que deja el trabajador IA cuando no hay fuentes confiables
+        session.query(Plan).filter(Plan.codigo == codigo).one().estado = "en_revision"
+        session.add(TrabajoIA(id=str(uuid.uuid4()), marca="Kia", modelo=modelo, anio=2020, clave=f"k|{modelo}|2020",
+                              estado="en_revision", planes=[codigo]))
+        session.commit()
+    assert client.get("/api/planes/buscar", params={"marca": "Kia", "modelo": modelo, "anio": 2020}).json() == []
+    pagina = client.get(f"/admin/planes/{codigo}", auth=admin).text
+    assert "no se muestra en la app" in pagina and 'class="chip desconocida"' in pagina
+    assert modelo in client.get("/admin/planes?estado=por_revisar", auth=admin).text
+
+    client.post(f"/admin/planes/{codigo}", auth=admin, data=formulario("verificar"))
+
+    assert client.get("/api/planes/buscar", params={"marca": "Kia", "modelo": modelo, "anio": 2020}).json()
+    with SessionLocal() as session:
+        assert session.query(TrabajoIA).filter(TrabajoIA.modelo == modelo).one().estado == "completado"

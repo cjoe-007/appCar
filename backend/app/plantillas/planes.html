@@ -7,6 +7,7 @@
   <label style="flex:1 1 150px">Estado
     <select name="estado">
       <option value="">Todos</option>
+      <option value="por_revisar" {{ "selected" if estado == "por_revisar" }}>Por revisar (IA)</option>
       {% for e in estados %}<option value="{{ e }}" {{ "selected" if e == estado }}>{{ e }}</option>{% endfor %}
     </select>
   </label>

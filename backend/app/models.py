@@ -63,7 +63,8 @@ class Plan(Base):
     # Identificador estable compartido con la app (la BD local usa este código como clave).
     codigo: Mapped[str] = mapped_column(String(120), unique=True)
     version_id: Mapped[int] = mapped_column(ForeignKey("versiones.id"), unique=True)
-    estado: Mapped[str] = mapped_column(String(20))  # verificado | sin_verificar | generado_ia | rechazado
+    # verificado | sin_verificar | generado_ia | en_revision (oculto a las apps) | rechazado
+    estado: Mapped[str] = mapped_column(String(20))
     confianza: Mapped[float] = mapped_column(Float, default=0.0)
     fuentes: Mapped[list[str]] = mapped_column(JSON, default=list)
     notas: Mapped[str | None] = mapped_column(Text)
@@ -222,7 +223,7 @@ class TrabajoIA(Base):
     anio: Mapped[int] = mapped_column(Integer)
     # Clave normalizada "marca|modelo|año" para no buscar dos veces el mismo vehículo.
     clave: Mapped[str] = mapped_column(String(200), index=True)
-    # pendiente → procesando → completado | sin_resultado | error
+    # pendiente → procesando → completado | en_revision (sin fuentes confiables) | sin_resultado | error
     estado: Mapped[str] = mapped_column(String(20), index=True, default="pendiente")
     planes: Mapped[list[str]] = mapped_column(JSON, default=list)  # códigos de los planes creados
     investigacion: Mapped[str | None] = mapped_column(Text)  # notas de la búsqueda, para revisar en el panel
@@ -253,4 +254,16 @@ class TallerAliado(Base):
     servicios: Mapped[list[str]] = mapped_column(JSON, default=list)  # p. ej. ["Cambio de aceite", "Frenos"]
     notas: Mapped[str | None] = mapped_column(Text)  # p. ej. "10 % de descuento con AppCar"
     activo: Mapped[bool] = mapped_column(Boolean, default=True)
+    creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+
+class DominioFuente(Base):
+    """Nivel de confianza de un sitio web como fuente de la IA (se administra en /admin/fuentes)."""
+
+    __tablename__ = "dominios_fuente"
+
+    dominio: Mapped[str] = mapped_column(String(200), primary_key=True)  # sin "www.", cubre subdominios
+    nivel: Mapped[str] = mapped_column(String(20))  # oficial | confiable | no_confiable
+    marca: Mapped[str | None] = mapped_column(String(80))  # para los oficiales: a qué marca pertenece
+    notas: Mapped[str | None] = mapped_column(Text)
     creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)

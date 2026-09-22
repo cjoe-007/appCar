@@ -9,7 +9,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import models  # noqa: F401  (registra las tablas en Base.metadata)
+from app import fuentes, models  # noqa: F401  (models registra las tablas en Base.metadata)
 from app.db import Base, SessionLocal, engine
 from app.repositorio import importar_paquete
 from app.schemas import PaqueteSchema
@@ -27,10 +27,11 @@ def cargar_semilla(session: Session) -> bool:
 
 def inicializar(con_semilla: bool = True) -> None:
     Base.metadata.create_all(engine)
-    if con_semilla:
-        with SessionLocal() as session:
-            if cargar_semilla(session):
-                print("Semilla cargada.")
+    with SessionLocal() as session:
+        if con_semilla and cargar_semilla(session):
+            print("Semilla cargada.")
+        if fuentes.cargar_semilla(session):
+            print("Lista de fuentes cargada.")
 
 
 if __name__ == "__main__":

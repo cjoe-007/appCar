@@ -8,7 +8,9 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator
 FORMATO_PAQUETE = 1
 
 Accion = Literal["cambiar", "inspeccionar", "ajustar"]
-EstadoPlan = Literal["verificado", "sin_verificar", "generado_ia", "rechazado"]
+EstadoPlan = Literal["verificado", "sin_verificar", "generado_ia", "en_revision", "rechazado"]
+# Estados que las apps nunca ven: rechazado (descartado) y en_revision (IA sin fuentes confiables, falta aprobarlo).
+NO_PUBLICADOS = {"rechazado", "en_revision"}
 
 
 class ComponenteSchema(BaseModel):
@@ -224,7 +226,7 @@ class SolicitudIAIn(BaseModel):
 
 class SolicitudIAOut(BaseModel):
     id: str | None  # None cuando el plan ya existía y no hizo falta buscar
-    estado: Literal["pendiente", "procesando", "completado", "sin_resultado", "error"]
+    estado: Literal["pendiente", "procesando", "completado", "en_revision", "sin_resultado", "error"]
     mensaje: str
     planes: list[PlanSchema] = []
 

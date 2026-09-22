@@ -2,7 +2,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models import Componente, ItemPlan, Marca, Modelo, Plan, Version
-from app.schemas import ComponenteSchema, ItemSchema, PaqueteSchema, PlanSchema
+from app.schemas import NO_PUBLICADOS, ComponenteSchema, ItemSchema, PaqueteSchema, PlanSchema
 
 _CARGA_PLAN = (
     selectinload(Plan.items),
@@ -87,8 +87,14 @@ def plan_a_schema(plan: Plan) -> PlanSchema:
 
 
 def exportar_paquete(session: Session, desde_version: int = 0) -> PaqueteSchema:
-    """El paquete completo (desde 0) no trae planes rechazados. Los incrementales sí, para que la app los borre."""
-    consulta = select(Plan).where(Plan.version_datos > desde_version).options(*_CARGA_PLAN).order_by(Plan.codigo)
+    """El paquete completo (desde 0) no trae planes rechazados. Los incrementales sí, para que la app los borre.
+    Los planes en revisión nunca salen: la app no los tiene."""
+    consulta = (
+        select(Plan)
+        .where(Plan.version_datos > desde_version, Plan.estado != "en_revision")
+        .options(*_CARGA_PLAN)
+        .order_by(Plan.codigo)
+    )
     if desde_version == 0:
         consulta = consulta.where(Plan.estado != "rechazado")
     planes = session.scalars(consulta).all()
@@ -111,7 +117,7 @@ def buscar_planes(session: Session, marca: str, modelo: str, anio: int, motor: s
             func.lower(Modelo.nombre) == modelo.strip().lower(),
             Version.anio_desde <= anio,
             Version.anio_hasta >= anio,
-            Plan.estado != "rechazado",
+            Plan.estado.not_in(NO_PUBLICADOS),
         )
         .options(*_CARGA_PLAN)
         .order_by(Version.motor)
