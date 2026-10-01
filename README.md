@@ -211,9 +211,19 @@ cd mobile && API_URL_TEST=http://127.0.0.1:8765 flutter test test/datos_usuario_
 - [x] 5 · IA para vehículos que no están en la BD + panel admin
 - [x] 6 · Mapa de talleres (OpenStreetMap + talleres aliados)
 
+## Migraciones de la BD (Alembic)
+
+La API aplica sola las migraciones pendientes al arrancar. Después de cambiar `backend/app/models.py`:
+
+```bash
+cd backend
+alembic revision --autogenerate -m "descripción del cambio"   # crea migraciones/versions/000X_....py
+```
+
+Revisa el archivo generado (Alembic a veces no detecta renombres) y súbelo junto con el cambio del modelo.
+La prueba `test_las_migraciones_coinciden_con_los_modelos` falla si olvidas crear la migración.
+
 ## Pendiente antes de producción
 
-- **Migraciones de BD:** hoy las tablas se crean con `create_all`, que agrega tablas nuevas pero no modifica
-  columnas de tablas existentes. Antes del primer despliegue real conviene introducir Alembic.
 - Verificar los planes semilla con los manuales y marcarlos como `verificado`.
 - Firma de la app para Google Play (keystore) y política de privacidad publicada.

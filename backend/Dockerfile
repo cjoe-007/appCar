@@ -8,6 +8,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
 COPY data ./data
+COPY alembic.ini .
+COPY migraciones ./migraciones
 
 RUN useradd --system appcar
 USER appcar

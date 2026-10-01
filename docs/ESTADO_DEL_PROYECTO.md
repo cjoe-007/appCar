@@ -1,6 +1,6 @@
 # AppCar: estado del proyecto y guía para continuar
 
-> Última actualización: 22 de septiembre de 2026.
+> Última actualización: 29 de septiembre de 2026.
 > Este documento resume todo lo construido, cómo arrancarlo y qué falta. Si retomas el desarrollo (tú o Claude),
 > empieza por aquí.
 
@@ -33,14 +33,16 @@ Mercado inicial: **Ecuador / Latinoamérica** (textos en español, zona horaria 
 | 5 | Búsqueda con IA (Gemini gratis o Claude) + panel admin | ✅ |
 | 5b | Validación de fuentes confiables (oficial / confiable / no confiable) | ✅ |
 | 6 | Mapa de talleres (OpenStreetMap + aliados) | ✅ |
+| — | Migraciones de BD con Alembic | ✅ |
 
-**Pruebas automáticas:** backend 122 pasan (`pytest`), app 59 pasan (`flutter test`), más una prueba de extremo a
+**Pruebas automáticas:** backend 127 pasan (`pytest`), app 59 pasan (`flutter test`), más una prueba de extremo a
 extremo app ↔ backend real. El APK de depuración compila.
 
 **Lo que NO se ha probado todavía** (requiere cuentas o equipos que no estaban disponibles):
 - Firebase real (login y push llegando a un teléfono). Se probó con un modo de desarrollo sin Firebase.
 - Búsqueda con IA real (Gemini o Claude). Se probó con clientes simulados que imitan los SDK.
 - Docker Compose levantado de verdad (Docker no estaba corriendo en la PC). Se validó la configuración.
+  Las migraciones se probaron con SQLite; falta verlas correr en PostgreSQL.
 - La app en un teléfono o emulador (se compiló el APK y se probaron las pantallas con pruebas de widgets).
 - Sí se probó en real: una consulta a OpenStreetMap (Overpass) desde el backend: 138 talleres a 3 km en Quito.
 
@@ -122,7 +124,7 @@ APP FLUTTER (mobile/)                                BACKEND (backend/, Docker C
 | `schemas.py` | Formatos de entrada/salida de la API (incluye el formato del paquete) |
 | `mantenimiento.py` | **Cálculo de mantenimiento** y estimación de km (idéntico a `mobile/lib/logic/mantenimiento.dart`) |
 | `repositorio.py` | Importar/exportar planes y paquetes |
-| `semilla.py` | Crea tablas y carga datos iniciales |
+| `semilla.py` | Aplica las migraciones (Alembic) y carga datos iniciales |
 | `auth.py` | Verificación de tokens Firebase (y modo `dev`) |
 | `sincronizacion.py` | Protocolo de sincronización de datos del usuario |
 | `estado.py` | Estado de mantenimiento de un vehículo con historial |
@@ -133,6 +135,7 @@ APP FLUTTER (mobile/)                                BACKEND (backend/, Docker C
 | `talleres.py` | Talleres: Overpass + aliados + caché |
 | `routers/` | Endpoints: `planes`, `catalogo`, `usuarios`, `notificaciones`, `ia`, `talleres`, `admin` |
 | `plantillas/` | HTML del panel admin |
+| `../migraciones/versions/` | Migraciones de la BD (Alembic); `../alembic.ini` es su configuración |
 | `../data/paquete_semilla.json` | Planes iniciales (debe ser igual a `mobile/assets/paquete_base.json`) |
 | `../data/fuentes_semilla.json` | Lista inicial de dominios oficiales / no confiables |
 
@@ -161,6 +164,10 @@ APP FLUTTER (mobile/)                                BACKEND (backend/, Docker C
   Si cambias una, cambia la otra.
 - **Gemini por defecto** porque es gratis para empezar; Claude cuando quieras mejor calidad (una línea en `.env`).
 - **Los planes de IA nunca se marcan solos como verificados**; sin fuente confiable ni siquiera se publican.
+- **Alembic para la BD**: al arrancar, la API (y el programador y el trabajador IA) ejecuta `alembic upgrade head`.
+  En PostgreSQL un candado (`pg_advisory_lock`) hace que migre uno solo. Una BD creada antes de Alembic se marca
+  como la revisión `0001` sin perder datos. **Cada cambio en `models.py` necesita su migración**:
+  `cd backend && alembic revision --autogenerate -m "descripción"` (una prueba falla si se olvida).
 - **OpenStreetMap** para el mapa (gratis). Con muchos usuarios hay que usar un proveedor de teselas propio.
 
 ---
@@ -252,14 +259,17 @@ Prueba: consulta, "Mis vehículos" (cualquier correo entra), registrar mantenimi
    docker compose --profile prod up -d --build
    docker compose logs -f          # ver que todo arranque
    ```
+   La API aplica las migraciones al arrancar (aún no se han visto correr en PostgreSQL). Para confirmarlo:
+   ```bash
+   docker compose exec api alembic current    # debe mostrar: 0001 (head)
+   ```
 6. Compilar la app contra tu servidor:
    ```bash
    flutter build apk --release --dart-define=API_URL=https://tu-dominio
    ```
 
 ### Paso 6. Antes de publicar en Google Play
-- [ ] **Alembic (migraciones de BD)**: hoy las tablas se crean solas pero no se modifican; hace falta antes de
-      tener datos reales.
+- [x] **Alembic (migraciones de BD)**: hecho. Ver la sección 6.
 - [ ] Verificar los 7 planes semilla contra los manuales y marcarlos "verificado" en el panel.
 - [ ] Firma de la app (keystore) y cuenta de Google Play Console (pago único).
 - [ ] Política de privacidad publicada (Google Play la exige).
@@ -276,6 +286,12 @@ cd backend && .venv\Scripts\activate && pytest
 
 # App
 cd mobile && flutter analyze && flutter test
+
+# Migraciones (en backend/, con el .venv activo)
+alembic revision --autogenerate -m "descripción"   # después de cambiar app/models.py
+alembic upgrade head                               # aplicar (la API también lo hace al arrancar)
+alembic current                                    # versión actual de la BD
+alembic check                                      # avisa si models.py tiene cambios sin migración
 
 # Extremo a extremo (backend real + app): en una terminal
 cd backend && set AUTH_MODO=dev && set PUSH_MODO=log && uvicorn app.main:app --port 8765
@@ -296,7 +312,16 @@ cd mobile && set API_URL_TEST=http://127.0.0.1:8765 && flutter test test/datos_u
 
 ---
 
-## 11. Cómo continuar con Claude
+## 11. Registro de cambios
+
+| Fecha | Cambio |
+|---|---|
+| 22-sep-2026 | Fases 0 a 6 terminadas; IA con Gemini y validación de fuentes (commit `5bdfd31`). |
+| 29-sep-2026 | Migraciones de BD con Alembic: `backend/alembic.ini`, `backend/migraciones/` (revisión `0001` con las 18 tablas), `migrar()` en `app/semilla.py` reemplaza a `create_all`, 5 pruebas nuevas en `tests/test_migraciones.py`. Probado con SQLite; falta PostgreSQL. |
+
+---
+
+## 12. Cómo continuar con Claude
 
 Abre Claude Code en la carpeta del proyecto. El archivo `CLAUDE.md` de la raíz le da el contexto y le indica
-leer este documento. Puedes pedir, por ejemplo: *"continúa con Alembic"* o *"ayúdame con el paso 5"*.
+leer este documento. Puedes pedir, por ejemplo: *"agrega login con Google"* o *"ayúdame con el paso 5"*.

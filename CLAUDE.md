@@ -14,6 +14,8 @@ configuración y lo que falta.
 - Los planes generados por IA nunca se marcan como `verificado` automáticamente; solo un administrador.
 - Planes `en_revision` y `rechazado` nunca se envían a las apps (`NO_PUBLICADOS` en `backend/app/schemas.py`).
 - El programador y el trabajador IA deben correr una sola instancia cada uno.
+- Todo cambio en `backend/app/models.py` necesita su migración: `alembic revision --autogenerate -m "..."`
+  (en `backend/`). Revisa el archivo generado; no uses `create_all`.
 - No subir `.env` ni `secrets/`.
 
 ## Comandos
